@@ -46,5 +46,5 @@ class StaffCreateView(APIView):
     def post(self, request):
         serializer = CreateStaffSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = services.create_staff_user(**serializer.validated_data)
+        user = services.create_staff_user(**serializer.validated_data, actor=request.user)
         return Response(UserProfileSerializer(user).data, status=status.HTTP_201_CREATED)

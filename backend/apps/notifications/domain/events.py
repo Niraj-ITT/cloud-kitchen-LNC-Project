@@ -1,0 +1,29 @@
+from dataclasses import dataclass
+
+ORDER_STATUS_CHANGED = "ORDER_STATUS_CHANGED"
+PAYMENT_FAILED = "PAYMENT_FAILED"
+LOW_STOCK = "LOW_STOCK"
+EXPIRY_NEAR = "EXPIRY_NEAR"
+ORDER_DELAYED = "ORDER_DELAYED"
+BUSY_KITCHEN = "BUSY_KITCHEN"
+DELIVERY_UNASSIGNED = "DELIVERY_UNASSIGNED"
+DELIVERY_FAILED = "DELIVERY_FAILED"
+
+ALL_EVENT_TYPES = (
+    ORDER_STATUS_CHANGED,
+    PAYMENT_FAILED,
+    LOW_STOCK,
+    EXPIRY_NEAR,
+    ORDER_DELAYED,
+    BUSY_KITCHEN,
+    DELIVERY_UNASSIGNED,
+    DELIVERY_FAILED,
+)
+
+
+@dataclass(frozen=True)
+class DomainEvent:
+    event_type: str
+    recipient: str
+    message: str
+    dedupe_key: str | None = None

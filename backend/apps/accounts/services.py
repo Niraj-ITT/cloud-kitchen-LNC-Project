@@ -25,18 +25,30 @@ def register_customer(email: str, password: str, name: str, phone: str = "") -> 
     )
 
 
-def create_staff_user(email: str, password: str, name: str, role: str, phone: str = "") -> User:
+def create_staff_user(
+    email: str, password: str, name: str, role: str, phone: str = "", actor=None
+) -> User:
     if role not in STAFF_ROLES:
         raise ValidationFailedError(f"Role '{role}' is not a valid staff role.")
     _ensure_email_available(email)
     _validate_user_password(password)
-    return repositories.create_user(
+    user = repositories.create_user(
         email=email,
         password=password,
         name=name,
         phone=phone,
         role=role,
     )
+    from apps.audit.services import record_audit
+
+    record_audit(
+        user=actor,
+        action="STAFF_CREATED",
+        entity=f"user:{user.id}",
+        old_value=None,
+        new_value={"email": user.email, "name": user.name, "role": user.role},
+    )
+    return user
 
 
 def login_user(email: str, password: str) -> dict:
