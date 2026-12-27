@@ -206,6 +206,15 @@ def transition_order_status(actor, order_id: int, to_status: str, clock=None) ->
     return repositories.find_order(order.id)
 
 
+def transition_order_status_system(order: Order, to_status: str, actor=None) -> Order:
+    from_status = order.status
+    check_transition(from_status, to_status, order.order_type)
+    order.status = to_status
+    repositories.save_order(order)
+    _record_transition(order, from_status, to_status, actor)
+    return order
+
+
 def list_orders_for_user(user):
     if user.role == User.Role.CUSTOMER:
         return repositories.list_customer_orders(user)

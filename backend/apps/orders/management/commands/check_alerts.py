@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand
 
+from apps.delivery.services import check_unassigned_delivery_alerts
 from apps.orders.services import check_kitchen_alerts
 
 
@@ -8,4 +9,5 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         check_kitchen_alerts()
+        check_unassigned_delivery_alerts()
         self.stdout.write("Operational alert checks completed.")

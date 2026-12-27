@@ -18,3 +18,9 @@ class CustomerAddressSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomerAddress
         fields = ["id", "address_text", "zone", "zone_name", "delivery_charge"]
+
+
+class DeliveryStatusUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=["PICKED_UP", "DELIVERED", "FAILED"])
+    failure_reason = serializers.CharField(required=False, allow_blank=True, default="")
+    cash_collected = serializers.BooleanField(required=False, default=False)

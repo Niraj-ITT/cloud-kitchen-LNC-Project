@@ -3,9 +3,13 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsCustomer, IsOwner
+from apps.accounts.permissions import IsCustomer, IsDeliveryPartner, IsManagerOrOwner, IsOwner
 from apps.delivery import services
-from apps.delivery.serializers import CustomerAddressSerializer, DeliveryZoneSerializer
+from apps.delivery.serializers import (
+    CustomerAddressSerializer,
+    DeliveryStatusUpdateSerializer,
+    DeliveryZoneSerializer,
+)
 
 
 class DeliveryZoneListCreateView(APIView):
@@ -74,3 +78,44 @@ class CustomerAddressDetailView(APIView):
     def delete(self, request, address_id: int):
         services.delete_customer_address(request.user, address_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AssignDeliveryView(APIView):
+    permission_classes = [IsManagerOrOwner]
+
+    def post(self, request, order_id: int):
+        delivery = services.assign_delivery(request.user, order_id)
+        return Response(
+            {
+                "id": delivery.id,
+                "order_id": delivery.order_id,
+                "partner_id": delivery.partner_id,
+                "status": delivery.status,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PartnerDeliveriesView(APIView):
+    permission_classes = [IsDeliveryPartner]
+
+    def get(self, request):
+        return Response(services.list_partner_deliveries(request.user))
+
+
+class DeliveryStatusUpdateView(APIView):
+    permission_classes = [IsDeliveryPartner]
+
+    def patch(self, request, delivery_id: int):
+        serializer = DeliveryStatusUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        delivery = services.update_delivery_status(
+            partner_user=request.user,
+            delivery_id=delivery_id,
+            new_status=serializer.validated_data["status"],
+            failure_reason=serializer.validated_data["failure_reason"],
+            cash_collected=serializer.validated_data["cash_collected"],
+        )
+        return Response(
+            {"id": delivery.id, "order_id": delivery.order_id, "status": delivery.status}
+        )
