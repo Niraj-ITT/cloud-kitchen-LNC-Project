@@ -71,3 +71,11 @@ class OrderStatusUpdateView(APIView):
             to_status=serializer.validated_data["status"],
         )
         return Response(_serialize_order_for_role(order, request.user))
+
+
+class OrderCancelView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, order_id: int):
+        order = services.cancel_order(actor=request.user, order_id=order_id)
+        return Response(OrderSerializer(order).data)

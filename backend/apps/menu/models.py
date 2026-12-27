@@ -32,3 +32,15 @@ class MenuItem(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class ComboItem(models.Model):
+    combo = models.ForeignKey(MenuItem, on_delete=models.CASCADE, related_name="combo_items")
+    menu_item = models.ForeignKey(MenuItem, on_delete=models.PROTECT, related_name="used_in_combos")
+    quantity = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        unique_together = ("combo", "menu_item")
+
+    def __str__(self):
+        return f"{self.quantity}x {self.menu_item.name} in {self.combo.name}"
