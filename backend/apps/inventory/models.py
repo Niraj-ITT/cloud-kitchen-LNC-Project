@@ -51,3 +51,21 @@ class StockDeduction(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="stock_deductions")
     batch = models.ForeignKey(IngredientBatch, on_delete=models.PROTECT, related_name="deductions")
     quantity = models.DecimalField(max_digits=10, decimal_places=3)
+
+
+class WastageLog(models.Model):
+    class Reason(models.TextChoices):
+        EXPIRED = "EXPIRED", "Expired"
+        SPILLED = "SPILLED", "Spilled"
+        MISTAKE = "MISTAKE", "Mistake"
+
+    batch = models.ForeignKey(
+        IngredientBatch, on_delete=models.PROTECT, related_name="wastage_logs"
+    )
+    quantity = models.DecimalField(max_digits=10, decimal_places=3)
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    cost = models.DecimalField(max_digits=10, decimal_places=2)
+    logged_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-logged_at", "-id"]

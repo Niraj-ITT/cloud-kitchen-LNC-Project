@@ -9,6 +9,8 @@ from apps.inventory.serializers import (
     IngredientSerializer,
     RecipeInputSerializer,
     RecipeSerializer,
+    WastageInputSerializer,
+    WastageLogSerializer,
 )
 from apps.menu.services import get_menu_item
 
@@ -52,3 +54,18 @@ class RecipeListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         recipe = services.set_recipe(item, **serializer.validated_data)
         return Response(RecipeSerializer(recipe).data, status=status.HTTP_201_CREATED)
+
+
+class WastageCreateView(APIView):
+    permission_classes = [IsManagerOrOwner]
+
+    def post(self, request):
+        serializer = WastageInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        log = services.log_wastage(
+            actor=request.user,
+            batch_id=serializer.validated_data["batch_id"],
+            quantity=serializer.validated_data["quantity"],
+            reason=serializer.validated_data["reason"],
+        )
+        return Response(WastageLogSerializer(log).data, status=status.HTTP_201_CREATED)
