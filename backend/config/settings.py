@@ -27,6 +27,9 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.audit",
     "apps.notifications",
+    "apps.kitchen_settings",
+    "apps.menu",
+    "apps.delivery",
 ]
 
 MIDDLEWARE = [
