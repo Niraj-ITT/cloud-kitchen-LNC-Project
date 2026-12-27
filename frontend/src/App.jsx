@@ -4,11 +4,16 @@ import { AuthProvider } from "./auth/AuthContext.jsx";
 import { NavBar } from "./components/NavBar.jsx";
 import { ProtectedRoute } from "./components/ProtectedRoute.jsx";
 import { CheckoutPage } from "./pages/CheckoutPage.jsx";
+import { InventoryPage } from "./pages/InventoryPage.jsx";
+import { KitchenBoardPage } from "./pages/KitchenBoardPage.jsx";
 import { LoginPage } from "./pages/LoginPage.jsx";
+import { ManageOrdersPage } from "./pages/ManageOrdersPage.jsx";
 import { MenuPage } from "./pages/MenuPage.jsx";
+import { MyDeliveriesPage } from "./pages/MyDeliveriesPage.jsx";
 import { MyOrdersPage } from "./pages/MyOrdersPage.jsx";
 import { OrderDetailPage } from "./pages/OrderDetailPage.jsx";
 import { RegisterPage } from "./pages/RegisterPage.jsx";
+import { ReportsPage } from "./pages/ReportsPage.jsx";
 
 export function App() {
   const [cart, setCart] = useState([]);
@@ -67,6 +72,46 @@ export function App() {
               element={
                 <ProtectedRoute allowedRoles={["CUSTOMER", "OWNER", "MANAGER"]}>
                   <OrderDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/kitchen"
+              element={
+                <ProtectedRoute allowedRoles={["KITCHEN_STAFF", "MANAGER", "OWNER"]}>
+                  <KitchenBoardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/manage/orders"
+              element={
+                <ProtectedRoute allowedRoles={["MANAGER", "OWNER"]}>
+                  <ManageOrdersPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/deliveries"
+              element={
+                <ProtectedRoute allowedRoles={["DELIVERY_PARTNER"]}>
+                  <MyDeliveriesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/inventory"
+              element={
+                <ProtectedRoute allowedRoles={["MANAGER", "OWNER"]}>
+                  <InventoryPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/reports"
+              element={
+                <ProtectedRoute allowedRoles={["MANAGER", "OWNER"]}>
+                  <ReportsPage />
                 </ProtectedRoute>
               }
             />
