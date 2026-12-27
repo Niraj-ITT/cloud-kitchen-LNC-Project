@@ -1,14 +1,21 @@
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from django.db import transaction
 
-from apps.common.errors import NotFoundError
+from apps.audit.services import record_audit
+from apps.common.clock import SystemClock
+from apps.common.errors import NotFoundError, ValidationFailedError
+from apps.common.money import round_money
 from apps.inventory import repositories
 from apps.inventory.domain.fefo import BatchStock, allocate_fefo
-from apps.notifications.domain.events import LOW_STOCK, DomainEvent
+from apps.kitchen_settings.services import get_settings
+from apps.notifications.domain.events import EXPIRY_NEAR, LOW_STOCK, DomainEvent
 from apps.notifications.services import event_publisher
+
+IST = ZoneInfo("Asia/Kolkata")
 
 
 def get_ingredient(ingredient_id: int):
@@ -91,6 +98,49 @@ def list_recipes_for_item(menu_item):
 
 def set_recipe(menu_item, ingredient_id: int, quantity_required: Decimal):
     return repositories.create_recipe(menu_item, get_ingredient(ingredient_id), quantity_required)
+
+
+def log_wastage(actor, batch_id: int, quantity: Decimal, reason: str):
+    if quantity <= Decimal("0.000"):
+        raise ValidationFailedError("Wastage quantity must be positive.")
+    with transaction.atomic():
+        batch = repositories.find_batch_for_update(batch_id)
+        if batch is None:
+            raise NotFoundError(f"Batch {batch_id} not found.")
+        if quantity > batch.quantity_remaining:
+            raise ValidationFailedError(
+                f"Cannot log wastage of {quantity}; batch #{batch.id} has only "
+                f"{batch.quantity_remaining} remaining."
+            )
+        batch.quantity_remaining -= quantity
+        batch.save(update_fields=["quantity_remaining"])
+        cost = round_money(quantity * batch.unit_cost)
+        log = repositories.create_wastage_log(batch, quantity, reason, cost)
+        record_audit(
+            actor,
+            "WASTAGE_LOGGED",
+            f"batch:{batch.id}",
+            None,
+            {"quantity": str(quantity), "reason": reason, "cost": str(cost)},
+        )
+    return log
+
+
+def check_expiry_alerts(clock=None) -> None:
+    today = (clock or SystemClock()).now().astimezone(IST).date()
+    alert_days = get_settings().expiry_alert_days
+    cutoff = today + timedelta(days=alert_days)
+    for batch in repositories.list_batches_expiring_by(cutoff):
+        event_publisher.publish(
+            DomainEvent(
+                event_type=EXPIRY_NEAR,
+                recipient="role:MANAGER",
+                message=(
+                    f"Batch #{batch.id} of {batch.ingredient.name} expires on {batch.expiry_date}."
+                ),
+                dedupe_key=f"expiry_near:{batch.id}",
+            )
+        )
 
 
 def _add_item_requirements(totals: dict, menu_item, multiplier: int) -> None:

@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.db.models import Sum
 
-from apps.inventory.models import Ingredient, IngredientBatch, Recipe, StockDeduction
+from apps.inventory.models import Ingredient, IngredientBatch, Recipe, StockDeduction, WastageLog
 from apps.menu.models import ComboItem
 
 
@@ -68,4 +68,26 @@ def record_deduction(order, batch: IngredientBatch, quantity: Decimal) -> StockD
 def lock_order_deductions(order):
     return list(
         StockDeduction.objects.select_for_update().select_related("batch").filter(order=order)
+    )
+
+
+def find_batch_for_update(batch_id: int):
+    return (
+        IngredientBatch.objects.select_for_update()
+        .select_related("ingredient")
+        .filter(pk=batch_id)
+        .first()
+    )
+
+
+def create_wastage_log(batch: IngredientBatch, quantity: Decimal, reason: str, cost: Decimal):
+    return WastageLog.objects.create(batch=batch, quantity=quantity, reason=reason, cost=cost)
+
+
+def list_batches_expiring_by(cutoff_date: date):
+    return list(
+        IngredientBatch.objects.select_related("ingredient").filter(
+            quantity_remaining__gt=0,
+            expiry_date__lte=cutoff_date,
+        )
     )
