@@ -1,4 +1,39 @@
-from apps.orders.models import Order, OrderItem, OrderStatusHistory
+from apps.orders.models import Coupon, CouponUsage, Order, OrderItem, OrderStatusHistory
+
+
+def find_coupon_by_code(code: str):
+    return Coupon.objects.filter(code__iexact=code).first()
+
+
+def find_coupon_by_id(coupon_id: int):
+    return Coupon.objects.filter(pk=coupon_id).first()
+
+
+def list_coupons():
+    return Coupon.objects.all()
+
+
+def create_coupon(fields: dict) -> Coupon:
+    return Coupon.objects.create(**fields)
+
+
+def update_coupon(coupon: Coupon, changes: dict) -> Coupon:
+    for field, value in changes.items():
+        setattr(coupon, field, value)
+    coupon.save()
+    return coupon
+
+
+def count_coupon_usage(coupon: Coupon) -> int:
+    return CouponUsage.objects.filter(coupon=coupon).count()
+
+
+def record_coupon_usage(coupon: Coupon, customer, order: Order) -> CouponUsage:
+    return CouponUsage.objects.create(coupon=coupon, customer=customer, order=order)
+
+
+def customer_has_non_cancelled_order(customer) -> bool:
+    return Order.objects.filter(customer=customer).exclude(status=Order.Status.CANCELLED).exists()
 
 
 def create_order(fields: dict) -> Order:

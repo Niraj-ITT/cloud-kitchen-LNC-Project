@@ -1,6 +1,24 @@
 from rest_framework import serializers
 
-from apps.orders.models import Order, OrderItem, OrderStatusHistory
+from apps.orders.models import Coupon, Order, OrderItem, OrderStatusHistory
+
+
+class CouponSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Coupon
+        fields = [
+            "id",
+            "code",
+            "type",
+            "value",
+            "min_order",
+            "usage_limit",
+            "expiry_date",
+            "is_active",
+            "menu_item",
+            "buy_quantity",
+            "free_quantity",
+        ]
 
 
 class OrderItemInputSerializer(serializers.Serializer):
