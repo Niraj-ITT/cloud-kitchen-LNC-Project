@@ -25,6 +25,8 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "apps.common",
     "apps.accounts",
+    "apps.audit",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
