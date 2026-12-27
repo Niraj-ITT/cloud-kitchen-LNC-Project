@@ -106,3 +106,10 @@ class CouponDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         coupon = services.update_coupon(request.user, coupon_id, serializer.validated_data)
         return Response(CouponSerializer(coupon).data)
+
+
+class KitchenQueueView(APIView):
+    permission_classes = [IsKitchenStaffOrManager]
+
+    def get(self, request):
+        return Response(services.get_kitchen_queue())
