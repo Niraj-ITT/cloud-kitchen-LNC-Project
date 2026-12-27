@@ -142,6 +142,9 @@ def cancel_order(actor, order_id: int, clock=None) -> Order:
             restore_stock_for_order(order)
         order.status = Order.Status.CANCELLED
         repositories.save_order(order)
+        from apps.payments.services import refund_paid_payment_if_present
+
+        refund_paid_payment_if_present(order, actor=actor, reason="Order cancelled")
     _record_transition(order, from_status, Order.Status.CANCELLED, actor)
     return repositories.find_order(order.id)
 
