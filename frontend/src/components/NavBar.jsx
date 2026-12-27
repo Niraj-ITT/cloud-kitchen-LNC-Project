@@ -1,10 +1,11 @@
 import { Link, useNavigate } from "react-router-dom";
-import { canAccess } from "../auth/access.js";
 import { useAuth } from "../auth/AuthContext.jsx";
+import { getNavItemsForRole } from "../utils/staffHelpers.js";
 
 export function NavBar({ cartCount }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const items = getNavItemsForRole(user?.role);
 
   function handleLogout() {
     logout();
@@ -17,13 +18,11 @@ export function NavBar({ cartCount }) {
         <Link to="/" className="brand">
           Cloud Kitchen
         </Link>
-        <Link to="/">Menu</Link>
-        {canAccess(user?.role, ["CUSTOMER"]) && (
-          <>
-            <Link to="/checkout">Checkout ({cartCount})</Link>
-            <Link to="/orders">My Orders</Link>
-          </>
-        )}
+        {items.map((item) => (
+          <Link key={item.to} to={item.to}>
+            {item.to === "/checkout" ? `${item.label} (${cartCount})` : item.label}
+          </Link>
+        ))}
       </div>
       <div className="nav-links">
         {user ? (
