@@ -79,6 +79,14 @@ def list_customer_orders(customer):
     return list_all_orders().filter(customer=customer)
 
 
+def list_active_kitchen_orders():
+    return list(
+        Order.objects.prefetch_related("items", "items__menu_item")
+        .filter(status__in=[Order.Status.CONFIRMED, Order.Status.PREPARING])
+        .order_by("confirmed_at", "id")
+    )
+
+
 def save_order(order: Order) -> Order:
     order.save()
     return order
