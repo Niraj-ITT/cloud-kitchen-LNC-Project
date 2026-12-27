@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.kitchen_settings",
     "apps.menu",
     "apps.delivery",
+    "apps.orders",
 ]
 
 MIDDLEWARE = [
