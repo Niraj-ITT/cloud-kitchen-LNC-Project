@@ -1,0 +1,13 @@
+from django.urls import path
+
+from apps.inventory.views import (
+    BatchListCreateView,
+    IngredientListCreateView,
+    RecipeListCreateView,
+)
+
+urlpatterns = [
+    path("inventory/ingredients", IngredientListCreateView.as_view(), name="ingredients"),
+    path("inventory/batches", BatchListCreateView.as_view(), name="batches"),
+    path("menu-items/<int:item_id>/recipes", RecipeListCreateView.as_view(), name="recipes"),
+]

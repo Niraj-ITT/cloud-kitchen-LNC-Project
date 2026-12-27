@@ -111,14 +111,39 @@ def place_order(
 
 
 def confirm_order(order: Order, actor=None, clock=None) -> Order:
+    from apps.inventory.services import deduct_stock_for_order
+
     active_clock = clock or SystemClock()
+    now = active_clock.now()
     from_status = order.status
     check_transition(from_status, Order.Status.CONFIRMED, order.order_type)
-    order.status = Order.Status.CONFIRMED
-    order.confirmed_at = active_clock.now()
-    repositories.save_order(order)
+    with transaction.atomic():
+        deduct_stock_for_order(order, today=now.astimezone(IST).date())
+        order.status = Order.Status.CONFIRMED
+        order.confirmed_at = now
+        repositories.save_order(order)
     _record_transition(order, from_status, Order.Status.CONFIRMED, actor)
     return order
+
+
+def cancel_order(actor, order_id: int, clock=None) -> Order:
+    from apps.inventory.services import restore_stock_for_order
+
+    order = _get_order_or_raise(order_id)
+    if actor.role == User.Role.CUSTOMER and order.customer_id != actor.id:
+        raise PermissionDeniedError("You may only cancel your own orders.")
+    if actor.role not in (User.Role.CUSTOMER, User.Role.OWNER, User.Role.MANAGER):
+        raise PermissionDeniedError("You are not allowed to cancel orders.")
+
+    from_status = order.status
+    check_transition(from_status, Order.Status.CANCELLED, order.order_type)
+    with transaction.atomic():
+        if from_status == Order.Status.CONFIRMED:
+            restore_stock_for_order(order)
+        order.status = Order.Status.CANCELLED
+        repositories.save_order(order)
+    _record_transition(order, from_status, Order.Status.CANCELLED, actor)
+    return repositories.find_order(order.id)
 
 
 def transition_order_status(actor, order_id: int, to_status: str, clock=None) -> Order:
