@@ -3,7 +3,7 @@ from apps.common.errors import KitchenError
 ALLOWED_PO_TRANSITIONS: dict[str, set[str]] = {
     "DRAFT": {"SENT", "CANCELLED"},
     "SENT": {"RECEIVED", "PARTIALLY_RECEIVED", "CANCELLED"},
-    "PARTIALLY_RECEIVED": {"RECEIVED"},
+    "PARTIALLY_RECEIVED": {"PARTIALLY_RECEIVED", "RECEIVED"},
     "RECEIVED": set(),
     "CANCELLED": set(),
 }

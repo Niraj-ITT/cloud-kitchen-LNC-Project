@@ -84,3 +84,47 @@ def test_customer_cannot_create_or_edit_menu_items():
 
     assert create_res.status_code == 403
     assert patch_res.status_code == 403
+
+
+@pytest.mark.django_db
+def test_combo_cannot_contain_itself_or_form_cycle():
+    owner = create_user(email="combo_owner@example.com", role=User.Role.OWNER)
+    client = _auth_client(owner)
+    combo_a = create_menu_item(name="Combo A", is_combo=True)
+    combo_b = create_menu_item(name="Combo B", is_combo=True)
+
+    self_res = client.post(
+        f"/api/menu-items/{combo_a.id}/combo-items",
+        {"menu_item": combo_a.id, "quantity": 1},
+        format="json",
+    )
+    assert self_res.status_code == 400
+
+    ok_res = client.post(
+        f"/api/menu-items/{combo_a.id}/combo-items",
+        {"menu_item": combo_b.id, "quantity": 1},
+        format="json",
+    )
+    assert ok_res.status_code == 201
+
+    cycle_res = client.post(
+        f"/api/menu-items/{combo_b.id}/combo-items",
+        {"menu_item": combo_a.id, "quantity": 1},
+        format="json",
+    )
+    assert cycle_res.status_code == 400
+
+
+@pytest.mark.django_db
+def test_combo_rejects_non_numeric_quantity():
+    owner = create_user(email="combo_qty@example.com", role=User.Role.OWNER)
+    combo = create_menu_item(name="Combo Q", is_combo=True)
+    dish = create_menu_item(name="Side Dish")
+
+    res = _auth_client(owner).post(
+        f"/api/menu-items/{combo.id}/combo-items",
+        {"menu_item": dish.id, "quantity": "abc"},
+        format="json",
+    )
+    assert res.status_code == 400
+    assert res.data["error"] == "VALIDATION_ERROR"

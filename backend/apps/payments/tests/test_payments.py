@@ -182,3 +182,164 @@ def test_sc_35_refund_writes_audit_log_and_rejects_over_refund_or_unpaid():
     refund = refund_order(manager, paid.id, amount=Decimal("100.00"), reason="Partial")
     assert refund.status == Refund.Status.REFUNDED
     assert AuditLog.objects.filter(action="REFUND_ISSUED", entity=f"order:{paid.id}").exists()
+
+
+@pytest.mark.django_db
+def test_second_payment_rejected_while_one_is_pending():
+    customer = create_user(email="pend_c@example.com", role=User.Role.CUSTOMER)
+    dish = create_menu_item(name="Pend Dish", price=Decimal("200.00"))
+    order = place_order(
+        customer, "PICKUP", [{"menu_item_id": dish.id, "quantity": 1}], "UPI", clock=OPEN_CLOCK
+    )
+    Payment.objects.create(
+        order=order,
+        mode="UPI",
+        amount=order.total,
+        status=Payment.Status.PENDING,
+        idempotency_key="already-pending-key",
+    )
+
+    from apps.payments.services import PaymentAlreadyPendingError
+
+    with pytest.raises(PaymentAlreadyPendingError):
+        pay_for_order(customer, order.id, "UPI", "ok", clock=OPEN_CLOCK)
+
+
+@pytest.mark.django_db
+def test_partial_refund_keeps_payment_paid_and_allows_refunding_remainder():
+    customer = create_user(email="part_ref_c@example.com", role=User.Role.CUSTOMER)
+    manager = create_user(email="part_ref_m@example.com", role=User.Role.MANAGER)
+    dish = create_menu_item(name="Part Refund Dish", price=Decimal("200.00"))
+    order = place_order(
+        customer, "PICKUP", [{"menu_item_id": dish.id, "quantity": 1}], "UPI", clock=OPEN_CLOCK
+    )
+    payment = pay_for_order(customer, order.id, "UPI", "ok", clock=OPEN_CLOCK)
+    remainder = order.total - Decimal("100.00")
+
+    refund_order(manager, order.id, amount=Decimal("100.00"), reason="First partial")
+    payment.refresh_from_db()
+    order.refresh_from_db()
+    assert payment.status == Payment.Status.PAID
+    assert order.payment_status == Order.PaymentStatus.PAID
+
+    refund_order(manager, order.id, amount=remainder, reason="Second partial")
+    payment.refresh_from_db()
+    order.refresh_from_db()
+    assert payment.status == Payment.Status.REFUNDED
+    assert order.payment_status == Order.PaymentStatus.REFUNDED
+
+
+@pytest.mark.django_db
+def test_failed_gateway_refund_does_not_mark_payment_refunded():
+    from apps.payments.gateways import GatewayResult, PaymentGateway
+    from apps.payments.services import RefundFailedError
+
+    class FailingRefundGateway(PaymentGateway):
+        def charge(self, amount, mode, token):
+            return GatewayResult(success=True, reference="OK")
+
+        def refund(self, reference, amount):
+            return GatewayResult(success=False, reference="REF-FAIL")
+
+        def verify_callback(self, raw_body, signature):
+            return False
+
+    customer = create_user(email="fail_ref_c@example.com", role=User.Role.CUSTOMER)
+    manager = create_user(email="fail_ref_m@example.com", role=User.Role.MANAGER)
+    dish = create_menu_item(name="Fail Refund Dish", price=Decimal("200.00"))
+    order = place_order(
+        customer, "PICKUP", [{"menu_item_id": dish.id, "quantity": 1}], "UPI", clock=OPEN_CLOCK
+    )
+    payment = pay_for_order(customer, order.id, "UPI", "ok", clock=OPEN_CLOCK)
+
+    with pytest.raises(RefundFailedError):
+        refund_order(
+            manager, order.id, amount=Decimal("50.00"), reason="Try", gateway=FailingRefundGateway()
+        )
+
+    payment.refresh_from_db()
+    order.refresh_from_db()
+    assert payment.status == Payment.Status.PAID
+    assert order.payment_status == Order.PaymentStatus.PAID
+
+
+@pytest.mark.django_db
+def test_callback_requires_valid_hmac_signature_and_hides_idempotency_key():
+    import hashlib
+    import hmac
+    import json
+
+    from django.conf import settings
+
+    customer = create_user(email="cb_sig_c@example.com", role=User.Role.CUSTOMER)
+    dish = create_menu_item(name="CB Dish", price=Decimal("200.00"))
+    order = place_order(
+        customer, "PICKUP", [{"menu_item_id": dish.id, "quantity": 1}], "UPI", clock=OPEN_CLOCK
+    )
+    client = _auth_client(customer)
+    pay_res = client.post(
+        f"/api/orders/{order.id}/payments",
+        {"mode": "UPI", "gateway_token": "ok"},
+        format="json",
+    )
+    assert pay_res.status_code == 201
+    assert "idempotency_key" not in pay_res.data
+
+    payment = Payment.objects.get(pk=pay_res.data["id"])
+    payload = json.dumps(
+        {
+            "idempotency_key": payment.idempotency_key,
+            "success": True,
+            "gateway_ref": "SIGNED-REF",
+        }
+    ).encode("utf-8")
+    anon = APIClient()
+
+    missing_sig = anon.post("/api/payments/callback", data=payload, content_type="application/json")
+    assert missing_sig.status_code == 403
+
+    wrong_sig = anon.post(
+        "/api/payments/callback",
+        data=payload,
+        content_type="application/json",
+        HTTP_X_PAYMENT_SIGNATURE="bad-signature",
+    )
+    assert wrong_sig.status_code == 403
+
+    valid_sig = hmac.new(
+        settings.PAYMENT_WEBHOOK_SECRET.encode("utf-8"), payload, hashlib.sha256
+    ).hexdigest()
+    ok_res = anon.post(
+        "/api/payments/callback",
+        data=payload,
+        content_type="application/json",
+        HTTP_X_PAYMENT_SIGNATURE=valid_sig,
+    )
+    assert ok_res.status_code == 200
+
+
+@pytest.mark.django_db
+def test_expire_unpaid_orders_skips_paid_order_and_records_history():
+    from apps.orders.models import OrderStatusHistory
+
+    customer = create_user(email="exp_hist@example.com", role=User.Role.CUSTOMER)
+    dish = create_menu_item(name="Exp Dish", price=Decimal("100.00"))
+    unpaid = place_order(
+        customer, "PICKUP", [{"menu_item_id": dish.id, "quantity": 1}], "UPI", clock=OPEN_CLOCK
+    )
+    paid = place_order(
+        customer, "PICKUP", [{"menu_item_id": dish.id, "quantity": 1}], "UPI", clock=OPEN_CLOCK
+    )
+    Order.objects.filter(pk__in=[unpaid.id, paid.id]).update(created_at=OPEN_CLOCK.now())
+    pay_for_order(customer, paid.id, "UPI", "ok", clock=OPEN_CLOCK)
+
+    cancelled = expire_unpaid_orders(now=OPEN_CLOCK.now() + timedelta(minutes=20))
+
+    assert cancelled == 1
+    unpaid.refresh_from_db()
+    paid.refresh_from_db()
+    assert unpaid.status == Order.Status.CANCELLED
+    assert paid.status == Order.Status.CONFIRMED
+    assert OrderStatusHistory.objects.filter(
+        order=unpaid, from_status="PLACED", to_status="CANCELLED"
+    ).exists()

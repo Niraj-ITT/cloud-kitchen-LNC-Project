@@ -5,8 +5,12 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsManagerOrOwner, IsOwner
 from apps.menu import services
-from apps.menu.models import ComboItem
-from apps.menu.serializers import ComboItemSerializer, MenuCategorySerializer, MenuItemSerializer
+from apps.menu.serializers import (
+    ComboItemInputSerializer,
+    ComboItemSerializer,
+    MenuCategorySerializer,
+    MenuItemSerializer,
+)
 
 
 class MenuCategoryListView(APIView):
@@ -52,15 +56,14 @@ class ComboItemListCreateView(APIView):
     permission_classes = [IsOwner]
 
     def get(self, request, combo_id: int):
-        combo = services.get_menu_item(combo_id)
-        items = ComboItem.objects.select_related("menu_item").filter(combo=combo)
-        return Response(ComboItemSerializer(items, many=True).data)
+        return Response(ComboItemSerializer(services.list_combo_items(combo_id), many=True).data)
 
     def post(self, request, combo_id: int):
-        combo = services.get_menu_item(combo_id)
-        component = services.get_menu_item(request.data.get("menu_item"))
-        quantity = int(request.data.get("quantity", 1))
-        entry, _ = ComboItem.objects.update_or_create(
-            combo=combo, menu_item=component, defaults={"quantity": quantity}
+        serializer = ComboItemInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        entry = services.set_combo_item(
+            combo_id=combo_id,
+            component_id=serializer.validated_data["menu_item"],
+            quantity=serializer.validated_data["quantity"],
         )
         return Response(ComboItemSerializer(entry).data, status=status.HTTP_201_CREATED)

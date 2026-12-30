@@ -81,6 +81,15 @@ def find_delivery(delivery_id: int):
     )
 
 
+def find_delivery_for_update(delivery_id: int):
+    return (
+        Delivery.objects.select_for_update()
+        .select_related("order", "partner")
+        .filter(pk=delivery_id)
+        .first()
+    )
+
+
 def list_deliveries_for_partner(partner: DeliveryPartner):
     return list(
         Delivery.objects.select_related("order", "order__customer", "order__address")

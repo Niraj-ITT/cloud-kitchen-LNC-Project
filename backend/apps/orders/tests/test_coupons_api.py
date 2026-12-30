@@ -165,3 +165,32 @@ def test_manager_can_create_and_edit_coupon_with_audit():
     assert patch_res.status_code == 200
     assert AuditLog.objects.filter(action="COUPON_CREATED", entity=f"coupon:{coupon_id}").exists()
     assert AuditLog.objects.filter(action="COUPON_UPDATED", entity=f"coupon:{coupon_id}").exists()
+
+
+@pytest.mark.django_db
+def test_cancelled_order_retains_coupon_usage():
+    from apps.orders.services import cancel_order
+
+    customer = create_user(email="cpn_keep@example.com", role=User.Role.CUSTOMER)
+    dish = create_menu_item(name="Keep Dish", price=Decimal("300.00"))
+    coupon = _make_coupon(code="ONCE1", usage_limit=1)
+    order = place_order(
+        customer,
+        "PICKUP",
+        [{"menu_item_id": dish.id, "quantity": 1}],
+        "COD",
+        coupon_code="ONCE1",
+        clock=OPEN_CLOCK,
+    )
+    cancel_order(customer, order.id, clock=OPEN_CLOCK)
+
+    assert CouponUsage.objects.filter(coupon=coupon, order=order).count() == 1
+    with pytest.raises(InvalidCouponError, match="usage limit"):
+        place_order(
+            customer,
+            "PICKUP",
+            [{"menu_item_id": dish.id, "quantity": 1}],
+            "COD",
+            coupon_code="ONCE1",
+            clock=OPEN_CLOCK,
+        )

@@ -1,6 +1,6 @@
 from apps.accounts.models import User
 from apps.audit.services import record_audit
-from apps.common.errors import NotFoundError, PermissionDeniedError
+from apps.common.errors import NotFoundError, PermissionDeniedError, ValidationFailedError
 from apps.menu import repositories
 
 
@@ -42,3 +42,35 @@ def update_menu_item(actor, item_id: int, changes: dict):
             new_value={"price": str(updated.price)},
         )
     return updated
+
+
+def list_combo_items(combo_id: int):
+    combo = get_menu_item(combo_id)
+    return repositories.list_combo_items(combo)
+
+
+def set_combo_item(combo_id: int, component_id: int, quantity: int):
+    combo = get_menu_item(combo_id)
+    component = get_menu_item(component_id)
+    if combo.id == component.id:
+        raise ValidationFailedError("A combo cannot contain itself.")
+    if _creates_combo_cycle(combo.id, component):
+        raise ValidationFailedError(
+            f"Adding '{component.name}' to '{combo.name}' would create a combo cycle."
+        )
+    return repositories.set_combo_item(combo, component, quantity)
+
+
+def _creates_combo_cycle(target_combo_id: int, candidate_item) -> bool:
+    stack = [candidate_item]
+    visited: set[int] = set()
+    while stack:
+        current = stack.pop()
+        if current.id == target_combo_id:
+            return True
+        if current.id in visited or not current.is_combo:
+            continue
+        visited.add(current.id)
+        for combo_item in repositories.list_combo_items(current):
+            stack.append(combo_item.menu_item)
+    return False

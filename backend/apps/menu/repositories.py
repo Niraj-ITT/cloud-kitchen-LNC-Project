@@ -1,4 +1,4 @@
-from apps.menu.models import MenuCategory, MenuItem
+from apps.menu.models import ComboItem, MenuCategory, MenuItem
 
 
 def list_categories():
@@ -22,3 +22,14 @@ def update_menu_item(item: MenuItem, changes: dict) -> MenuItem:
         setattr(item, field, value)
     item.save()
     return item
+
+
+def list_combo_items(combo: MenuItem):
+    return list(ComboItem.objects.select_related("menu_item").filter(combo=combo))
+
+
+def set_combo_item(combo: MenuItem, component: MenuItem, quantity: int) -> ComboItem:
+    entry, _ = ComboItem.objects.update_or_create(
+        combo=combo, menu_item=component, defaults={"quantity": quantity}
+    )
+    return entry

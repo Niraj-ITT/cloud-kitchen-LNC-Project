@@ -5,6 +5,10 @@ def find_coupon_by_code(code: str):
     return Coupon.objects.filter(code__iexact=code).first()
 
 
+def find_coupon_by_code_for_update(code: str):
+    return Coupon.objects.select_for_update().filter(code__iexact=code).first()
+
+
 def find_coupon_by_id(coupon_id: int):
     return Coupon.objects.filter(pk=coupon_id).first()
 
@@ -65,6 +69,10 @@ def find_order(order_id: int):
         .filter(pk=order_id)
         .first()
     )
+
+
+def find_order_for_update(order_id: int):
+    return Order.objects.select_for_update().filter(pk=order_id).first()
 
 
 def list_all_orders():

@@ -40,3 +40,8 @@ class ComboItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = ComboItem
         fields = ["id", "combo", "menu_item", "item_name", "quantity"]
+
+
+class ComboItemInputSerializer(serializers.Serializer):
+    menu_item = serializers.IntegerField()
+    quantity = serializers.IntegerField(min_value=1, default=1)

@@ -143,10 +143,16 @@ def check_expiry_alerts(clock=None) -> None:
         )
 
 
-def _add_item_requirements(totals: dict, menu_item, multiplier: int) -> None:
+def _add_item_requirements(totals: dict, menu_item, multiplier: int, visited=None) -> None:
+    path = set() if visited is None else visited
+    if menu_item.id in path:
+        return
     if menu_item.is_combo:
+        next_path = path | {menu_item.id}
         for combo_item in repositories.get_combo_items(menu_item):
-            _add_item_requirements(totals, combo_item.menu_item, combo_item.quantity * multiplier)
+            _add_item_requirements(
+                totals, combo_item.menu_item, combo_item.quantity * multiplier, next_path
+            )
         return
     for recipe in repositories.get_recipes_for_item(menu_item):
         totals[recipe.ingredient] += recipe.quantity_required * multiplier

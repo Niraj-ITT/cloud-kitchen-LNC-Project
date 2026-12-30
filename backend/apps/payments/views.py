@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsCustomer, IsManagerOrOwner
+from apps.common.errors import PermissionDeniedError
 from apps.payments import services
 from apps.payments.serializers import (
     PaymentCallbackSerializer,
@@ -33,6 +34,9 @@ class PaymentCallbackView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        signature = request.headers.get("X-Payment-Signature", "")
+        if not services.verify_callback_signature(request.body, signature):
+            raise PermissionDeniedError("Invalid payment callback signature.")
         serializer = PaymentCallbackSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         payment = services.handle_callback(**serializer.validated_data)

@@ -1,5 +1,7 @@
 from datetime import timedelta
 
+from django.db import transaction
+
 from apps.audit.services import record_audit
 from apps.common.clock import SystemClock
 from apps.common.errors import NotFoundError, PermissionDeniedError, ValidationFailedError
@@ -125,45 +127,46 @@ def update_delivery_status(
     from apps.orders.models import Order
     from apps.orders.services import transition_order_status_system
 
-    delivery = repositories.find_delivery(delivery_id)
-    if delivery is None:
-        raise NotFoundError(f"Delivery {delivery_id} not found.")
-    if delivery.partner.user_id != partner_user.id:
-        raise PermissionDeniedError("You may only update your own deliveries.")
-
     now = (clock or SystemClock()).now()
-    order = delivery.order
-    if new_status == Delivery.Status.PICKED_UP:
-        _ensure_delivery_status(delivery, Delivery.Status.ASSIGNED, new_status)
-        delivery.status = Delivery.Status.PICKED_UP
-        delivery.save(update_fields=["status"])
-        transition_order_status_system(order, Order.Status.OUT_FOR_DELIVERY, partner_user)
-    elif new_status == Delivery.Status.DELIVERED:
-        _ensure_delivery_status(delivery, Delivery.Status.PICKED_UP, new_status)
-        if order.payment_mode == Order.PaymentMode.COD and not cash_collected:
-            raise ValidationFailedError("COD delivery requires cash_collected=true.")
-        delivery.status = Delivery.Status.DELIVERED
-        delivery.delivered_at = now
-        delivery.save(update_fields=["status", "delivered_at"])
-        if order.payment_mode == Order.PaymentMode.COD:
-            order.payment_status = Order.PaymentStatus.PAID
-            order.save(update_fields=["payment_status"])
-        transition_order_status_system(order, Order.Status.DELIVERED, partner_user)
-    elif new_status == Delivery.Status.FAILED:
-        _ensure_delivery_status(delivery, Delivery.Status.PICKED_UP, new_status)
-        delivery.status = Delivery.Status.FAILED
-        delivery.failure_reason = failure_reason
-        delivery.save(update_fields=["status", "failure_reason"])
-        transition_order_status_system(order, Order.Status.DELIVERY_FAILED, partner_user)
-        event_publisher.publish(
-            DomainEvent(
-                event_type=DELIVERY_FAILED,
-                recipient="role:MANAGER",
-                message=f"Delivery failed for order #{order.id}: {failure_reason}",
+    with transaction.atomic():
+        delivery = repositories.find_delivery_for_update(delivery_id)
+        if delivery is None:
+            raise NotFoundError(f"Delivery {delivery_id} not found.")
+        if delivery.partner.user_id != partner_user.id:
+            raise PermissionDeniedError("You may only update your own deliveries.")
+
+        order = delivery.order
+        if new_status == Delivery.Status.PICKED_UP:
+            _ensure_delivery_status(delivery, Delivery.Status.ASSIGNED, new_status)
+            delivery.status = Delivery.Status.PICKED_UP
+            delivery.save(update_fields=["status"])
+            transition_order_status_system(order, Order.Status.OUT_FOR_DELIVERY, partner_user)
+        elif new_status == Delivery.Status.DELIVERED:
+            _ensure_delivery_status(delivery, Delivery.Status.PICKED_UP, new_status)
+            if order.payment_mode == Order.PaymentMode.COD and not cash_collected:
+                raise ValidationFailedError("COD delivery requires cash_collected=true.")
+            delivery.status = Delivery.Status.DELIVERED
+            delivery.delivered_at = now
+            delivery.save(update_fields=["status", "delivered_at"])
+            if order.payment_mode == Order.PaymentMode.COD:
+                order.payment_status = Order.PaymentStatus.PAID
+                order.save(update_fields=["payment_status"])
+            transition_order_status_system(order, Order.Status.DELIVERED, partner_user)
+        elif new_status == Delivery.Status.FAILED:
+            _ensure_delivery_status(delivery, Delivery.Status.PICKED_UP, new_status)
+            delivery.status = Delivery.Status.FAILED
+            delivery.failure_reason = failure_reason
+            delivery.save(update_fields=["status", "failure_reason"])
+            transition_order_status_system(order, Order.Status.DELIVERY_FAILED, partner_user)
+            event_publisher.publish(
+                DomainEvent(
+                    event_type=DELIVERY_FAILED,
+                    recipient="role:MANAGER",
+                    message=f"Delivery failed for order #{order.id}: {failure_reason}",
+                )
             )
-        )
-    else:
-        raise ValidationFailedError(f"Unsupported delivery status '{new_status}'.")
+        else:
+            raise ValidationFailedError(f"Unsupported delivery status '{new_status}'.")
     return delivery
 
 

@@ -22,7 +22,7 @@ class RefundInputSerializer(serializers.Serializer):
 class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
-        fields = ["id", "order", "mode", "amount", "status", "gateway_ref", "idempotency_key"]
+        fields = ["id", "order", "mode", "amount", "status", "gateway_ref"]
 
 
 class RefundSerializer(serializers.ModelSerializer):

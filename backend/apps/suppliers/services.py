@@ -61,6 +61,12 @@ def receive_purchase_order(
             qty = entry["quantity_received"]
             if qty <= 0:
                 raise ValidationFailedError("Received quantity must be positive.")
+            if po_item.quantity_received + qty > po_item.quantity_ordered:
+                raise ValidationFailedError(
+                    f"Cannot receive {qty} for '{po_item.ingredient.name}'; "
+                    f"ordered {po_item.quantity_ordered}, already received "
+                    f"{po_item.quantity_received}."
+                )
             po_item.quantity_received += qty
             po_item.unit_cost = entry["unit_cost"]
             po_item.save(update_fields=["quantity_received", "unit_cost"])
